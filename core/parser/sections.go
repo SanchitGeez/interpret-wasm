@@ -1,6 +1,9 @@
 package parser
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // parseTypeSection parses the Type section (ID=1)
 // Format: count + repeated FuncType
@@ -20,22 +23,85 @@ func parseTypeSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Function Type Definitions (%d type(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing function signatures:\n")
 
-		// Populate module with placeholder types
+		// Parse each function type
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse each type (0x60 + params + results)
-			// For now, just add placeholder
+			// Read function type marker (should be 0x60)
+			marker, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read type marker for type %d: %w", i, err)
+			}
+			if marker != 0x60 {
+				return fmt.Errorf("invalid type marker for type %d: expected 0x60, got 0x%02X", i, marker)
+			}
+
+			// Read parameter types
+			paramCount, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read param count for type %d: %w", i, err)
+			}
+
+			params := make([]ValueType, paramCount)
+			for j := uint32(0); j < paramCount; j++ {
+				paramType, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read param %d for type %d: %w", j, i, err)
+				}
+				params[j] = ValueType(paramType)
+			}
+
+			// Read result types
+			resultCount, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read result count for type %d: %w", i, err)
+			}
+
+			results := make([]ValueType, resultCount)
+			for j := uint32(0); j < resultCount; j++ {
+				resultType, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read result %d for type %d: %w", j, i, err)
+				}
+				results[j] = ValueType(resultType)
+			}
+
+			// Add to module
 			module.Types = append(module.Types, FuncType{
-				ParamTypes:  []ValueType{},
-				ResultTypes: []ValueType{},
+				ParamTypes:  params,
+				ResultTypes: results,
 			})
+
+			// Print signature
+			fmt.Printf("        Type[%d]: (%s) -> (%s)\n", i,
+				formatValueTypes(params), formatValueTypes(results))
 		}
-		fmt.Printf("                     Added %d type signature(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
+}
+
+// formatValueTypes formats a slice of value types for display
+func formatValueTypes(types []ValueType) string {
+	if len(types) == 0 {
+		return ""
+	}
+	names := make([]string, len(types))
+	for i, t := range types {
+		switch t {
+		case ValueTypeI32:
+			names[i] = "i32"
+		case ValueTypeI64:
+			names[i] = "i64"
+		case ValueTypeF32:
+			names[i] = "f32"
+		case ValueTypeF64:
+			names[i] = "f64"
+		default:
+			names[i] = fmt.Sprintf("0x%02X", t)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // parseFunctionSection parses the Function section (ID=3)
@@ -56,15 +122,18 @@ func parseFunctionSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Type Indices (%d function(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing function type indices:\n")
 
-		// Populate module with placeholder function indices
+		// Parse type index for each function
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually read the type index for each function
-			module.Functions = append(module.Functions, 0) // placeholder index
+			typeIndex, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read type index for function %d: %w", i, err)
+			}
+
+			module.Functions = append(module.Functions, typeIndex)
+			fmt.Printf("        Function[%d]: uses Type[%d]\n", i, typeIndex)
 		}
-		fmt.Printf("                     Added %d function(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
@@ -88,22 +157,65 @@ func parseExportSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Export Entries (%d export(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing export entries:\n")
 
-		// Populate module with placeholder exports
+		// Parse each export
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse name, kind, and index
+			// Read name length
+			nameLen, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read name length for export %d: %w", i, err)
+			}
+
+			// Read name bytes
+			nameBytes, err := reader.ReadBytes(int(nameLen))
+			if err != nil {
+				return fmt.Errorf("failed to read name for export %d: %w", i, err)
+			}
+			name := string(nameBytes)
+
+			// Read export kind
+			kind, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read kind for export %d: %w", i, err)
+			}
+
+			// Read export index
+			index, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read index for export %d: %w", i, err)
+			}
+
+			// Add to module
 			module.Exports = append(module.Exports, Export{
-				Name:  "",
-				Kind:  0,
-				Index: 0,
+				Name:  name,
+				Kind:  ExportKind(kind),
+				Index: index,
 			})
+
+			// Print export info
+			kindName := formatExportKind(ExportKind(kind))
+			fmt.Printf("        Export[%d]: \"%s\" (%s %d)\n", i, name, kindName, index)
 		}
-		fmt.Printf("                     Added %d export(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
+}
+
+// formatExportKind formats an export kind for display
+func formatExportKind(kind ExportKind) string {
+	switch kind {
+	case ExportKindFunc:
+		return "func"
+	case ExportKindTable:
+		return "table"
+	case ExportKindMem:
+		return "memory"
+	case ExportKindGlobal:
+		return "global"
+	default:
+		return fmt.Sprintf("unknown(0x%02X)", kind)
+	}
 }
 
 // parseCodeSection parses the Code section (ID=10)
@@ -124,21 +236,95 @@ func parseCodeSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Function Bodies (%d body/bodies)\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing function code bodies:\n")
 
-		// Populate module with placeholder code bodies
+		// Parse each function code body
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse body_size, locals, and instructions
+			// Read body size
+			bodySize, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read body size for function %d: %w", i, err)
+			}
+
+			// Remember position before reading body
+			bodyStart := reader.Pos()
+
+			// Read locals
+			localGroupCount, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read local group count for function %d: %w", i, err)
+			}
+
+			locals := make([]LocalEntry, 0)
+			totalLocals := uint32(0)
+			for j := uint32(0); j < localGroupCount; j++ {
+				localCount, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read local count for function %d, group %d: %w", i, j, err)
+				}
+
+				localType, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read local type for function %d, group %d: %w", i, j, err)
+				}
+
+				locals = append(locals, LocalEntry{
+					Count: localCount,
+					Type:  ValueType(localType),
+				})
+				totalLocals += localCount
+			}
+
+			// Read instructions (rest of the body)
+			bytesRead := reader.Pos() - bodyStart
+			instrBytesLen := int(bodySize) - bytesRead
+			if instrBytesLen < 0 {
+				return fmt.Errorf("invalid body size for function %d: read %d bytes but size is %d", i, bytesRead, bodySize)
+			}
+
+			instructions, err := reader.ReadBytes(instrBytesLen)
+			if err != nil {
+				return fmt.Errorf("failed to read instructions for function %d: %w", i, err)
+			}
+
+			// Add to module
 			module.Codes = append(module.Codes, Code{
-				Locals: []LocalEntry{},
-				Body:   []byte{},
+				Locals: locals,
+				Body:   instructions,
 			})
+
+			// Print code info
+			fmt.Printf("        Code[%d]: %d local(s), %d instruction byte(s)\n", i, totalLocals, len(instructions))
+			if len(locals) > 0 {
+				fmt.Printf("                  Locals: ")
+				for j, local := range locals {
+					if j > 0 {
+						fmt.Printf(", ")
+					}
+					fmt.Printf("%dx%s", local.Count, formatValueType(local.Type))
+				}
+				fmt.Println()
+			}
 		}
-		fmt.Printf("                     Added %d code body/bodies to module (full parsing TODO)\n", count)
 	}
 
 	return nil
+}
+
+// formatValueType formats a single value type for display
+func formatValueType(t ValueType) string {
+	switch t {
+	case ValueTypeI32:
+		return "i32"
+	case ValueTypeI64:
+		return "i64"
+	case ValueTypeF32:
+		return "f32"
+	case ValueTypeF64:
+		return "f64"
+	default:
+		return fmt.Sprintf("0x%02X", t)
+	}
 }
 
 // parseMemorySection parses the Memory section (ID=5)
