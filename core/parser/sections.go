@@ -345,17 +345,46 @@ func parseMemorySection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Memory Limits (%d memory definition(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing memory limits:\n")
 
-		// Set memory (usually only 1 memory instance in WASM 1.0)
-		if count >= 1 {
-			// TODO: Actually parse limits (flags + min + max)
-			module.Memory = &MemoryType{
-				Min: 0,
-				Max: nil,
+		// WASM 1.0 spec: usually only 1 memory instance
+		// Parse first (and typically only) memory
+		for i := uint32(0); i < count; i++ {
+			// Read limits flags
+			flags, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read memory flags: %w", err)
 			}
-			fmt.Printf("                     Added memory definition to module (full parsing TODO)\n")
+
+			// Read minimum pages
+			min, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read memory min: %w", err)
+			}
+
+			// Read maximum pages (if flags indicate it exists)
+			var max *uint32
+			if flags&0x01 != 0 {
+				maxVal, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read memory max: %w", err)
+				}
+				max = &maxVal
+			}
+
+			// Only keep first memory (WASM 1.0 allows only 1)
+			if i == 0 {
+				module.Memory = &MemoryType{
+					Min: min,
+					Max: max,
+				}
+
+				if max != nil {
+					fmt.Printf("        Memory[%d]: min=%d pages, max=%d pages (1 page = 64KB)\n", i, min, *max)
+				} else {
+					fmt.Printf("        Memory[%d]: min=%d pages, no max limit (1 page = 64KB)\n", i, min)
+				}
+			}
 		}
 	}
 
@@ -380,19 +409,120 @@ func parseImportSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Import Entries (%d import(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing import entries:\n")
 
-		// Populate module with placeholder imports
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse module_name, field_name, kind, type
+			// Read module name
+			moduleLen, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read module name length for import %d: %w", i, err)
+			}
+			moduleBytes, err := reader.ReadBytes(int(moduleLen))
+			if err != nil {
+				return fmt.Errorf("failed to read module name for import %d: %w", i, err)
+			}
+			moduleName := string(moduleBytes)
+
+			// Read field name
+			fieldLen, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read field name length for import %d: %w", i, err)
+			}
+			fieldBytes, err := reader.ReadBytes(int(fieldLen))
+			if err != nil {
+				return fmt.Errorf("failed to read field name for import %d: %w", i, err)
+			}
+			fieldName := string(fieldBytes)
+
+			// Read import kind
+			kind, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read import kind for import %d: %w", i, err)
+			}
+
+			// Read descriptor based on kind
+			var desc ImportDesc
+			desc.Kind = kind
+
+			switch kind {
+			case 0x00: // Function import
+				typeIndex, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read type index for func import %d: %w", i, err)
+				}
+				desc.Index = typeIndex
+				fmt.Printf("        Import[%d]: \"%s\".\"%s\" (func, type %d)\n", i, moduleName, fieldName, typeIndex)
+
+			case 0x01: // Table import
+				// elem_type (1 byte) + limits
+				elemType, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read elem type for table import %d: %w", i, err)
+				}
+				_ = elemType // Store in desc if needed
+
+				// Read limits
+				flags, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read table limits flags for import %d: %w", i, err)
+				}
+				min, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read table min for import %d: %w", i, err)
+				}
+				if flags&0x01 != 0 {
+					_, err := reader.ReadU32() // max
+					if err != nil {
+						return fmt.Errorf("failed to read table max for import %d: %w", i, err)
+					}
+				}
+				desc.Index = min // Store min for now
+				fmt.Printf("        Import[%d]: \"%s\".\"%s\" (table)\n", i, moduleName, fieldName)
+
+			case 0x02: // Memory import
+				// limits
+				flags, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read memory limits flags for import %d: %w", i, err)
+				}
+				min, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read memory min for import %d: %w", i, err)
+				}
+				if flags&0x01 != 0 {
+					_, err := reader.ReadU32() // max
+					if err != nil {
+						return fmt.Errorf("failed to read memory max for import %d: %w", i, err)
+					}
+				}
+				desc.Index = min // Store min for now
+				fmt.Printf("        Import[%d]: \"%s\".\"%s\" (memory)\n", i, moduleName, fieldName)
+
+			case 0x03: // Global import
+				// value_type (1 byte) + mutability (1 byte)
+				valType, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read value type for global import %d: %w", i, err)
+				}
+				mut, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read mutability for global import %d: %w", i, err)
+				}
+				_ = valType
+				_ = mut
+				fmt.Printf("        Import[%d]: \"%s\".\"%s\" (global)\n", i, moduleName, fieldName)
+
+			default:
+				return fmt.Errorf("unknown import kind 0x%02X for import %d", kind, i)
+			}
+
+			// Add to module
 			module.Imports = append(module.Imports, Import{
-				Module: "",
-				Name:   "",
-				Desc:   ImportDesc{Kind: 0, Index: 0},
+				Module: moduleName,
+				Name:   fieldName,
+				Desc:   desc,
 			})
 		}
-		fmt.Printf("                     Added %d import(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
@@ -416,18 +546,52 @@ func parseTableSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Table Definitions (%d table(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing table definitions:\n")
 
-		// Populate module with placeholder tables
+		// Parse each table
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse element_type and limits
+			// Read element type (1 byte)
+			elemType, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read element type for table %d: %w", i, err)
+			}
+
+			// Read limits (flags + min + optional max)
+			flags, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read limits flags for table %d: %w", i, err)
+			}
+
+			min, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read limits min for table %d: %w", i, err)
+			}
+
+			var max *uint32
+			if flags&0x01 != 0 {
+				maxVal, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read limits max for table %d: %w", i, err)
+				}
+				max = &maxVal
+			}
+
 			module.Tables = append(module.Tables, Table{
-				ElemType: 0x70, // funcref
-				Limits:   Limits{Min: 0, Max: nil},
+				ElemType: elemType,
+				Limits:   Limits{Min: min, Max: max},
 			})
+
+			elemTypeStr := "funcref"
+			if elemType != 0x70 {
+				elemTypeStr = fmt.Sprintf("unknown(0x%02X)", elemType)
+			}
+
+			if max != nil {
+				fmt.Printf("        Table[%d]: %s, min=%d, max=%d\n", i, elemTypeStr, min, *max)
+			} else {
+				fmt.Printf("        Table[%d]: %s, min=%d\n", i, elemTypeStr, min)
+			}
 		}
-		fmt.Printf("                     Added %d table(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
@@ -451,19 +615,49 @@ func parseGlobalSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Global Definitions (%d global(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing global definitions:\n")
 
-		// Populate module with placeholder globals
+		// Parse each global
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse type, mutability, init_expr
+			// Read value type (1 byte)
+			valueType, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read value type for global %d: %w", i, err)
+			}
+
+			// Read mutability (1 byte)
+			mutability, err := reader.ReadByte()
+			if err != nil {
+				return fmt.Errorf("failed to read mutability for global %d: %w", i, err)
+			}
+
+			// Read init expression (reads until 0x0B end marker)
+			initExpr := make([]byte, 0)
+			for {
+				b, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read init expr for global %d: %w", i, err)
+				}
+				initExpr = append(initExpr, b)
+				if b == 0x0B { // end marker
+					break
+				}
+			}
+
 			module.Globals = append(module.Globals, Global{
-				Type:     ValueTypeI32,
-				Mutable:  false,
-				InitExpr: []byte{},
+				Type:     ValueType(valueType),
+				Mutable:  mutability != 0,
+				InitExpr: initExpr,
 			})
+
+			mutStr := "const"
+			if mutability != 0 {
+				mutStr = "mut"
+			}
+
+			fmt.Printf("        Global[%d]: (%s) %s, init_expr=%d byte(s)\n",
+				i, mutStr, formatValueType(ValueType(valueType)), len(initExpr))
 		}
-		fmt.Printf("                     Added %d global(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
@@ -509,19 +703,54 @@ func parseElementSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Element Segments (%d segment(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing element segments:\n")
 
-		// Populate module with placeholder element segments
+		// Parse each element segment
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse table_index, offset_expr, function_indices
+			// Read table index
+			tableIndex, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read table index for element %d: %w", i, err)
+			}
+
+			// Read offset expression (reads until 0x0B end marker)
+			offsetExpr := make([]byte, 0)
+			for {
+				b, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read offset expr for element %d: %w", i, err)
+				}
+				offsetExpr = append(offsetExpr, b)
+				if b == 0x0B { // end marker
+					break
+				}
+			}
+
+			// Read function indices count
+			indicesCount, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read indices count for element %d: %w", i, err)
+			}
+
+			// Read function indices
+			indices := make([]uint32, indicesCount)
+			for j := uint32(0); j < indicesCount; j++ {
+				idx, err := reader.ReadU32()
+				if err != nil {
+					return fmt.Errorf("failed to read index %d for element %d: %w", j, i, err)
+				}
+				indices[j] = idx
+			}
+
 			module.Elements = append(module.Elements, Element{
-				TableIndex: 0,
-				OffsetExpr: []byte{},
-				Indices:    []uint32{},
+				TableIndex: tableIndex,
+				OffsetExpr: offsetExpr,
+				Indices:    indices,
 			})
+
+			fmt.Printf("        Element[%d]: table=%d, offset_expr=%d byte(s), %d function index(es)\n",
+				i, tableIndex, len(offsetExpr), len(indices))
 		}
-		fmt.Printf("                     Added %d element segment(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
@@ -545,19 +774,50 @@ func parseDataSection(module *Module, payload []byte, startPos int) error {
 	pos += countBytes
 
 	if count > 0 {
-		fmt.Printf("      Bytes %-4d-%-4d: Data Segments (%d segment(s))\n",
-			pos, startPos+len(payload)-1, count)
+		fmt.Printf("      Parsing data segments:\n")
 
-		// Populate module with placeholder data segments
+		// Parse each data segment
 		for i := uint32(0); i < count; i++ {
-			// TODO: Actually parse memory_index, offset_expr, data_size, data_bytes
+			// Read memory index
+			memoryIndex, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read memory index for data %d: %w", i, err)
+			}
+
+			// Read offset expression (reads until 0x0B end marker)
+			offsetExpr := make([]byte, 0)
+			for {
+				b, err := reader.ReadByte()
+				if err != nil {
+					return fmt.Errorf("failed to read offset expr for data %d: %w", i, err)
+				}
+				offsetExpr = append(offsetExpr, b)
+				if b == 0x0B { // end marker
+					break
+				}
+			}
+
+			// Read data size
+			dataSize, err := reader.ReadU32()
+			if err != nil {
+				return fmt.Errorf("failed to read data size for data %d: %w", i, err)
+			}
+
+			// Read actual data bytes
+			dataBytes, err := reader.ReadBytes(int(dataSize))
+			if err != nil {
+				return fmt.Errorf("failed to read data bytes for data %d: %w", i, err)
+			}
+
 			module.Data = append(module.Data, DataSegment{
-				MemoryIndex: 0,
-				OffsetExpr:  []byte{},
-				Data:        []byte{},
+				MemoryIndex: memoryIndex,
+				OffsetExpr:  offsetExpr,
+				Data:        dataBytes,
 			})
+
+			fmt.Printf("        Data[%d]: memory=%d, offset_expr=%d byte(s), %d data byte(s)\n",
+				i, memoryIndex, len(offsetExpr), len(dataBytes))
 		}
-		fmt.Printf("                     Added %d data segment(s) to module (full parsing TODO)\n", count)
 	}
 
 	return nil
