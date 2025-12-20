@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+
+	"cli/core/parser"
 )
 
 func read_wasm(path string) ([]byte, error) {
@@ -29,19 +31,13 @@ func read_wasm(path string) ([]byte, error) {
 		return nil, fmt.Errorf("invalid wasm file: invalid version")
 	}
 
-	parser_wasm(content)
+	_, err = parser.ParseWasm(content)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse WASM module: %w", err)
+	}
 
 	return content, nil
 }
-
-
-func parser_wasm(wasmBytes []byte) error {
-	// Placeholder for wasm parsing logic
-	// In a real implementation, this would involve parsing the wasm binary format
-	fmt.Println("Parsing wasm module... (not implemented)")
-	return nil
-}
-
 
 func main() {
 		scanner := bufio.NewScanner(os.Stdin)
