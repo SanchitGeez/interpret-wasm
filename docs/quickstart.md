@@ -272,12 +272,12 @@ result := vm.Execute(instructions, args)
 
 ## Learning Resources
 
-1. **PARSER_STATUS.md** - Complete parser implementation guide
-2. **DECODER_INTEGRATION.md** - Architecture and integration guide
-3. **WASM_BYTE_VISUALIZATION.md** - Byte-level format explained
-4. **ARCHITECTURE.md** - System design and interpreter plan
-
-Start with PARSER_STATUS.md for a complete understanding!
+- **[testing.md](testing.md)** - Comprehensive testing guide
+- **[integration.md](integration.md)** - Integration summary
+- **[architecture.md](architecture.md)** - System design
+- **[../learnings/PARSER_STATUS.md](../learnings/PARSER_STATUS.md)** - Complete parser guide
+- **[../learnings/DECODER_INTEGRATION.md](../learnings/DECODER_INTEGRATION.md)** - Architecture deep-dive
+- **[../learnings/WASM_BYTE_VISUALIZATION.md](../learnings/WASM_BYTE_VISUALIZATION.md)** - Byte-level format
 
 ---
 

@@ -476,7 +476,7 @@ chmod +x test_all.sh
 
 Run the test script:
 ```bash
-./test_all.sh
+./scripts/test.sh
 ```
 
 **Expected output:**
@@ -581,7 +581,7 @@ for f in samples/*.wasm; do go run core/main.go disasm "$f" | grep "Function #";
 go run core/main.go decode -v samples/add.wasm
 
 # Run automated tests
-./test_all.sh
+./scripts/test.sh
 ```
 
 ---

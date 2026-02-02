@@ -13,18 +13,23 @@ A WebAssembly bytecode interpreter built from scratch in Go.
 
 ### Test Samples
 
-**Node.js**:
+**Our CLI**:
 ```bash
-node test-runner.js
+./scripts/test.sh
 ```
 
-**Wasmtime**:
+**Node.js** (external validation):
+```bash
+node scripts/test-runner.js
+```
+
+**Wasmtime** (external validation):
 ```bash
 ~/.wasmtime/bin/wasmtime --invoke add samples/add.wasm 10 32  # → 42
 ~/.wasmtime/bin/wasmtime --invoke sum samples/sum.wasm 10    # → 55
 ```
 
-### Build & Use (Now Available!)
+### Usage
 
 ```bash
 # Parse WASM file (validate and show structure)
@@ -35,6 +40,9 @@ go run core/main.go decode -v samples/add.wasm
 
 # Disassemble (readable output)
 go run core/main.go disasm samples/sum.wasm
+
+# Run automated tests
+./scripts/test.sh
 ```
 
 **Example output:**
@@ -46,6 +54,8 @@ Instructions (4):
     2: i32.add
     3: end
 ```
+
+See **[docs/quickstart.md](docs/quickstart.md)** for detailed usage.
 
 ## Samples
 
@@ -82,29 +92,48 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 **Current Progress: ~40% Complete**
 
-See [QUICKSTART.md](QUICKSTART.md) for usage guide.
+See **[docs/quickstart.md](docs/quickstart.md)** for usage guide.
 
 ## Project Structure
 
 ```
 interpret-wasm/
-├── core/              # Go implementation
-│   └── main.go
-├── samples/           # WASM test files
-├── test-runner.js     # Node.js tests
-├── ARCHITECTURE.md    # Design
-├── DEVELOPER_GUIDE.md # Implementation guide
-└── README.md
+├── core/                     # Go implementation
+│   ├── main.go              # CLI entry point
+│   ├── parser/              # WASM binary parser
+│   └── decoder/             # Instruction decoder
+├── samples/                  # WASM test files (.wasm)
+├── docs/                     # Documentation
+│   ├── quickstart.md        # Quick command reference
+│   ├── architecture.md      # System design
+│   ├── developer-guide.md   # Implementation roadmap
+│   ├── integration.md       # Integration summary
+│   └── testing.md           # Testing guide
+├── learnings/                # Educational deep-dives
+│   ├── DECODER_INTEGRATION.md
+│   ├── PARSER_STATUS.md
+│   └── WASM_BYTE_VISUALIZATION.md
+├── scripts/                  # Utility scripts
+│   ├── test.sh              # Automated tests
+│   └── test-runner.js       # Node.js validation
+└── README.md                 # This file
 ```
 
 ## Documentation
 
-- **[QUICKSTART.md](QUICKSTART.md)**: Quick start guide and CLI usage
-- **[ARCHITECTURE.md](ARCHITECTURE.md)**: System design
-- **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)**: Implementation roadmap
-- **[learnings/DECODER_INTEGRATION.md](learnings/DECODER_INTEGRATION.md)**: Parser + Decoder architecture
-- **[learnings/PARSER_STATUS.md](learnings/PARSER_STATUS.md)**: Complete parser implementation guide
-- **[learnings/WASM_BYTE_VISUALIZATION.md](learnings/WASM_BYTE_VISUALIZATION.md)**: Byte-level format guide
+### Quick Start
+- **[docs/quickstart.md](docs/quickstart.md)** - Commands and usage examples
+- **[docs/testing.md](docs/testing.md)** - Testing guide
+
+### Architecture & Design
+- **[docs/architecture.md](docs/architecture.md)** - System design
+- **[docs/developer-guide.md](docs/developer-guide.md)** - Implementation roadmap
+- **[docs/integration.md](docs/integration.md)** - Integration summary
+
+### Deep Dives (learnings/)
+- **[learnings/DECODER_INTEGRATION.md](learnings/DECODER_INTEGRATION.md)** - Complete architecture
+- **[learnings/PARSER_STATUS.md](learnings/PARSER_STATUS.md)** - Parser implementation
+- **[learnings/WASM_BYTE_VISUALIZATION.md](learnings/WASM_BYTE_VISUALIZATION.md)** - Byte-level format
 
 ## Tech Stack
 
