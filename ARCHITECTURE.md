@@ -7,7 +7,7 @@ WebAssembly interpreter: binary parser → decoder → stack-based VM → output
 ## System Flow
 
 ```
-.wasm file → Loader → Module → Decoder → Interpreter → Result
+
                                               ↓
                                     Stack + Memory + Frames
 ```

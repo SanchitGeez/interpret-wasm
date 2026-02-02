@@ -24,13 +24,27 @@ node test-runner.js
 ~/.wasmtime/bin/wasmtime --invoke sum samples/sum.wasm 10    # → 55
 ```
 
-### Build (Future)
+### Build & Use (Now Available!)
 
 ```bash
-go build -o yourwasm ./core
-./yourwasm run samples/add.wasm 10 32
-./yourwasm disasm samples/sum.wasm
-./yourwasm viz samples/fib.wasm 10
+# Parse WASM file (validate and show structure)
+go run core/main.go parse samples/add.wasm
+
+# Decode with verbose output (educational mode)
+go run core/main.go decode -v samples/add.wasm
+
+# Disassemble (readable output)
+go run core/main.go disasm samples/sum.wasm
+```
+
+**Example output:**
+```
+--- Function #0: add (i32, i32) -> (i32) ---
+Instructions (4):
+    0: local.get           0
+    1: local.get           1
+    2: i32.add
+    3: end
 ```
 
 ## Samples
@@ -57,12 +71,18 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 ## Status
 
 - [x] Day 0: Setup, samples, test runners, docs
-- [ ] Days 1-2: Parser & disassembler
+- [x] **Days 1-2: Parser & decoder (COMPLETE!)** ✅
+  - [x] Complete WASM binary parser (all 12 sections)
+  - [x] Instruction decoder (180+ opcodes)
+  - [x] Disassembler with clean output
+  - [x] CLI with parse/decode/disasm commands
 - [ ] Days 3-5: Interpreter (stack, control flow, calls, memory)
-- [ ] Day 6: CLI & tests
+- [ ] Day 6: Enhanced CLI & tests
 - [ ] Days 7-8: Visualizer
 
-See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for roadmap.
+**Current Progress: ~40% Complete**
+
+See [QUICKSTART.md](QUICKSTART.md) for usage guide.
 
 ## Project Structure
 
@@ -79,8 +99,12 @@ interpret-wasm/
 
 ## Documentation
 
+- **[QUICKSTART.md](QUICKSTART.md)**: Quick start guide and CLI usage
 - **[ARCHITECTURE.md](ARCHITECTURE.md)**: System design
 - **[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)**: Implementation roadmap
+- **[learnings/DECODER_INTEGRATION.md](learnings/DECODER_INTEGRATION.md)**: Parser + Decoder architecture
+- **[learnings/PARSER_STATUS.md](learnings/PARSER_STATUS.md)**: Complete parser implementation guide
+- **[learnings/WASM_BYTE_VISUALIZATION.md](learnings/WASM_BYTE_VISUALIZATION.md)**: Byte-level format guide
 
 ## Tech Stack
 

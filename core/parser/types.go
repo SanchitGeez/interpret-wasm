@@ -51,8 +51,9 @@ const (
 
 // Code represents a function body
 type Code struct {
-	Locals []LocalEntry // Local variable declarations
-	Body   []byte       // Raw bytecode (for now)
+	Locals       []LocalEntry // Local variable declarations
+	Body         []byte       // Raw bytecode
+	Instructions interface{}  // Decoded instructions (populated by decoder package)
 }
 
 // LocalEntry represents local variable declarations
@@ -134,3 +135,30 @@ const (
 	SectionIDCode     byte = 10
 	SectionIDData     byte = 11
 )
+
+// Interface methods for decoder integration
+// These allow the decoder to populate instructions without circular dependencies
+
+func (m *Module) GetCodesCount() int {
+	return len(m.Codes)
+}
+
+func (m *Module) GetCodeBody(index int) []byte {
+	if index < 0 || index >= len(m.Codes) {
+		return nil
+	}
+	return m.Codes[index].Body
+}
+
+func (m *Module) GetCodeLocals(index int) interface{} {
+	if index < 0 || index >= len(m.Codes) {
+		return nil
+	}
+	return m.Codes[index].Locals
+}
+
+func (m *Module) SetCodeInstructions(index int, instructions interface{}) {
+	if index >= 0 && index < len(m.Codes) {
+		m.Codes[index].Instructions = instructions
+	}
+}
